@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="[[de||en]]">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.chess.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>[[Schacheröffnung finden: Welche Eröffnung passt zu mir? | ChessGateway||Chess Opening Finder: which opening suits you? | ChessGateway]]</title>
+<meta name="description" content="[[Kostenlos: Chess.com-Profil eingeben und aus den eigenen Partien erfahren, welche Schacheröffnungen sich für dich zu lernen lohnen. Mit Stockfish-Check, ohne Anmeldung.||Free: enter a Chess.com profile and learn from your own games which chess openings are worth studying. With a Stockfish check, no sign-up.]]">
+<link rel="canonical" href="{{URL}}[[||en/]]"><link rel="alternate" hreflang="de" href="{{URL}}"><link rel="alternate" hreflang="en" href="{{URL}}en/"><link rel="alternate" hreflang="x-default" href="{{URL}}en/">
+<meta property="og:type" content="website"><meta property="og:title" content="[[Welche Schacheröffnung passt zu mir?||Which chess opening suits you?]]"><meta property="og:description" content="[[Aus deinen eigenen Partien berechnet. Kostenlos und ohne Anmeldung.||Worked out from your own games. Free, no sign-up.]]"><meta property="og:url" content="{{URL}}[[||en/]]">
+<link rel="icon" href="{{R}}pieces/wN.svg" type="image/svg+xml"><link rel="stylesheet" href="{{R}}style.css">
+<script type="module" src="{{R}}app.js"></script>
+</head>
+<body>
+<div id="split"><aside id="stage" aria-label="[[Brett||Board]]"></aside><div id="page">
+<header><span>ChessGateway</span><a class="lang" href="[[en/||../]]" hreflang="[[en||de]]" lang="[[en||de]]">[[English||Deutsch]]</a></header>
+<main>
+<h1>[[Welche Schacheröffnung passt zu dir?||Which chess opening suits you?]]</h1>
+<p class="lead">[[Gib einen Chess.com-Namen oder Profil-Link ein. Du siehst, welche Eröffnungen du ausbauen solltest, welche neuen zu dir passen und welche Fehler sich wiederholen.||Enter a Chess.com username or profile link. You will see which openings to build on, which new ones suit you and which mistakes keep coming back.]]</p>
+<form id="f" role="search"><input id="u" aria-label="[[Chess.com-Name oder Profil-Link||Chess.com username or profile link]]" placeholder="[[Spielername suchen oder Profil-Link einfügen||Search a username or paste a profile link]]" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" required><button id="go">[[Analysieren||Analyse]]</button></form>
+<fieldset id="filt" hidden><legend>[[Bedenkzeit:||Time control:]]</legend><div id="tc"><label><input type="checkbox" value="rapid" checked> Rapid</label><label><input type="checkbox" value="blitz" checked> Blitz</label><label><input type="checkbox" value="bullet"> Bullet</label><label><input type="checkbox" value="daily"> [[Fernschach||Daily]]</label></div></fieldset>
+<p id="status" role="status"></p><progress id="bar" max="1" value="0" hidden aria-label="[[Fortschritt||Progress]]"></progress>
+<noscript>[[Dieses Werkzeug braucht JavaScript.||This tool needs JavaScript.]]</noscript>
+<div id="res" hidden>
+<div id="sum"></div>
+<div id="tabs" role="tablist" aria-label="[[Farbe und Situation||Colour and situation]]"></div>
+<div id="tabout" role="tabpanel"></div>
+<section id="weak" hidden><h3>[[Größte Baustellen||Biggest weak spots]]</h3><p class="mut">[[Hier stehst du nach 10 Zügen schlechter als sonst oder holst weniger Punkte als erwartet.||Here you stand worse than usual after 10 moves or score fewer points than expected.]]</p><div class="rows" id="weakl"></div></section>
+<p id="est" class="mut" role="status"></p>
+<section id="mis" hidden><h3>[[Fehler, die sich wiederholen||Mistakes that keep coming back]]</h3><p class="mut">[[Aus Stellungen, die du mindestens dreimal gleich gespielt hast.||From positions you played the same way at least three times.]]</p><div class="rows" id="misl"></div></section>
+</div>
+<section class="about">
+<h2>[[So entstehen die Empfehlungen||How the recommendations are made]]</h2>
+<p>[[Ausgewertet werden deine gewerteten Partien aus den letzten zwölf Monaten, in denen du gespielt hast (bei Vielspielern die neuesten rund 4.000). Für jede Eröffnung vergleichen wir dein Ergebnis mit dem, was nach der Wertungszahl deiner Gegner zu erwarten war. Wenige Partien zählen vorsichtiger als viele.||We use your rated games from the last twelve months in which you played (for very active players, the latest 4,000 or so). For each opening we compare your result with what your opponents’ ratings would predict. Small samples count more cautiously than large ones.]]</p>
+<p>[[Welche Eröffnung gespielt wurde, erkennen wir an der genauen Stellung auf dem Brett, mit den rund 3.800 benannten Varianten aus der öffentlichen Lichess-Liste. Bei neuen Vorschlägen zählt neben Stockfish dreierlei: wie erfolgreich Spieler deines Niveaus damit sind ({{N}} Lichess-Partien), welche Art von Eröffnung dir bisher liegt und wie viel Theorie nötig ist. Ob eine Eröffnung als scharf oder theorielastig gilt, haben wir von Hand eingeschätzt. Die Wertungszahlen von Chess.com und Lichess lassen sich nur ungefähr vergleichen.||We identify each opening from the exact position on the board, using the 3,800 or so named lines in the public Lichess list. For new suggestions, three things count besides Stockfish: how well players at your level do with an opening ({{N}} Lichess games), which kind of opening has suited you so far, and how much theory it takes. Whether an opening counts as sharp or theoretical is our own estimate. Chess.com and Lichess ratings can only be compared roughly.]]</p>
+<p>[[Die Reihenfolge bestimmt vor allem Stockfish (65 %): Bei deinen Eröffnungen zählt, wie du in bis zu 10 deiner neuesten Partien nach 10 Zügen stehst, bei neuen die Bewertung der Eröffnung selbst. Die übrigen 35 % sind Ergebnisse. Alles sind Anregungen, keine Garantie für mehr Punkte.||Stockfish mainly sets the order (65%): for your openings it rates where you stand after 10 moves in up to 10 of your latest games, for new ones it rates the opening itself. The other 35% are results. Everything here is a suggestion, not a promise of more points.]]</p>
+</section>
+</main>
+<footer><p>[[Unabhängiges, privates und kostenloses Projekt. Nicht mit Chess.com oder Lichess verbunden und nicht von ihnen unterstützt.||Independent, private and free project. Not affiliated with or endorsed by Chess.com or Lichess.]]</p><a href="[[datenschutz.html||privacy.html]]">[[Impressum und Datenschutz||Legal notice and privacy]]</a><a href="[[datenschutz.html||privacy.html]]#lizenzen">[[Lizenzen||Licences]]</a><a href="{{REPO}}">[[Quellcode||Source code]]</a></footer>
+</div></div>
+</body>
+</html>

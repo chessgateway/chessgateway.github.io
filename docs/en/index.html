@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://api.chess.com; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Chess Opening Finder: which opening suits you? | ChessGateway</title>
+<meta name="description" content="Free: enter a Chess.com profile and learn from your own games which chess openings are worth studying. With a Stockfish check, no sign-up.">
+<link rel="canonical" href="https://chessgateway.github.io/en/"><link rel="alternate" hreflang="de" href="https://chessgateway.github.io/"><link rel="alternate" hreflang="en" href="https://chessgateway.github.io/en/"><link rel="alternate" hreflang="x-default" href="https://chessgateway.github.io/en/">
+<meta property="og:type" content="website"><meta property="og:title" content="Which chess opening suits you?"><meta property="og:description" content="Worked out from your own games. Free, no sign-up."><meta property="og:url" content="https://chessgateway.github.io/en/">
+<link rel="icon" href="../pieces/wN.svg" type="image/svg+xml"><link rel="stylesheet" href="../style.css">
+<script type="module" src="../app.js"></script>
+</head>
+<body>
+<div id="split"><aside id="stage" aria-label="Board"></aside><div id="page">
+<header><span>ChessGateway</span><a class="lang" href="../" hreflang="de" lang="de">Deutsch</a></header>
+<main>
+<h1>Which chess opening suits you?</h1>
+<p class="lead">Enter a Chess.com username or profile link. You will see which openings to build on, which new ones suit you and which mistakes keep coming back.</p>
+<form id="f" role="search"><input id="u" aria-label="Chess.com username or profile link" placeholder="Search a username or paste a profile link" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" required><button id="go">Analyse</button></form>
+<fieldset id="filt" hidden><legend>Time control:</legend><div id="tc"><label><input type="checkbox" value="rapid" checked> Rapid</label><label><input type="checkbox" value="blitz" checked> Blitz</label><label><input type="checkbox" value="bullet"> Bullet</label><label><input type="checkbox" value="daily"> Daily</label></div></fieldset>
+<p id="status" role="status"></p><progress id="bar" max="1" value="0" hidden aria-label="Progress"></progress>
+<noscript>This tool needs JavaScript.</noscript>
+<div id="res" hidden>
+<div id="sum"></div>
+<div id="tabs" role="tablist" aria-label="Colour and situation"></div>
+<div id="tabout" role="tabpanel"></div>
+<section id="weak" hidden><h3>Biggest weak spots</h3><p class="mut">Here you stand worse than usual after 10 moves or score fewer points than expected.</p><div class="rows" id="weakl"></div></section>
+<p id="est" class="mut" role="status"></p>
+<section id="mis" hidden><h3>Mistakes that keep coming back</h3><p class="mut">From positions you played the same way at least three times.</p><div class="rows" id="misl"></div></section>
+</div>
+<section class="about">
+<h2>How the recommendations are made</h2>
+<p>We use your rated games from the last twelve months in which you played (for very active players, the latest 4,000 or so). For each opening we compare your result with what your opponents’ ratings would predict. Small samples count more cautiously than large ones.</p>
+<p>We identify each opening from the exact position on the board, using the 3,800 or so named lines in the public Lichess list. For new suggestions, three things count besides Stockfish: how well players at your level do with an opening (0.6 million Lichess games), which kind of opening has suited you so far, and how much theory it takes. Whether an opening counts as sharp or theoretical is our own estimate. Chess.com and Lichess ratings can only be compared roughly.</p>
+<p>Stockfish mainly sets the order (65%): for your openings it rates where you stand after 10 moves in up to 10 of your latest games, for new ones it rates the opening itself. The other 35% are results. Everything here is a suggestion, not a promise of more points.</p>
+</section>
+</main>
+<footer><p>Independent, private and free project. Not affiliated with or endorsed by Chess.com or Lichess.</p><a href="privacy.html">Legal notice and privacy</a><a href="privacy.html#lizenzen">Licences</a><a href="https://github.com/chessgateway/chessgateway.github.io">Source code</a></footer>
+</div></div>
+</body>
+</html>
