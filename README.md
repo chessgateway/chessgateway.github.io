@@ -13,5 +13,7 @@ Static site, no server, no tracking. Everything runs in the visitor's browser.
 - `tools/lichess-stats.py` – win rates per rating band from the Lichess open database
 - `node tools/build.js` – rebuilds the data file and HTML pages from `tools/`
 
-Licence: GPL-3.0. Third-party parts and their licences are listed on the site's privacy page.
+- `tools/theory.js` – theory positions and move explanations from Wikibooks (CC BY-SA 4.0)
+
+Licence: GPL-3.0 for the code; `docs/theory.json` and `tools/data/wikibooks*.json` are CC BY-SA 4.0 (Wikibooks contributors). Third-party parts and their licences are listed on the site's privacy page.
 Not affiliated with Chess.com or Lichess.

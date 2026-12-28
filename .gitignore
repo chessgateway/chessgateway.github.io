@@ -1,3 +1,4 @@
 .claude/
 node_modules/
 tools/tsv/
+tools/data/wikibooks.json

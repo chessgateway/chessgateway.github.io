@@ -87,7 +87,7 @@ function groupRows(G) {
     const base = DATA.lines[name].split(' '), end = new Chess(); base.forEach(x => end.move(x)); let line = base, key = base.length, full = false;
     if (same) { line = c.line; key = c.key; full = true; }
     else if (c) { const t = new Chess(); for (let i = 0; i < c.line.length; i++) { t.move(c.line[i]); if (epd(t.fen()) === epd(end.fen())) { line = c.line; key = i + 1; full = true; break; } } }
-    const n = a.length; return { id, name, a, n, o: { side: a[0].w ? 'w' : 'b', tab: side, de: same ? c.de : name, en: same ? c.en : name, lname: name, line, key, full, sh: c?.sh, th: c?.th, ideaDe: c?.ideaDe, ideaEn: c?.ideaEn, fam: same || !c ? null : c, ev: full ? c.ev : null }, perf: sum(a, g => g.r) / (n + 12), sc: sum(a, g => g.s) / n, ex: sum(a, g => g.x) / n };
+    const n = a.length; return { id, name, a, n, o: { side: a[0].w ? 'w' : 'b', tab: side, de: same ? c.de : name, en: same ? c.en : name, lname: name, line, key, full, sh: c?.sh, th: c?.th, fam: same || !c ? null : c, ev: full ? c.ev : null }, perf: sum(a, g => g.r) / (n + 12), sc: sum(a, g => g.s) / n, ex: sum(a, g => g.x) / n };
   });
 }
 /* Reihenfolge: 65 % Stockfish (Stellungen nach 10 Zügen), 35 % Ergebnisse. Ohne Stockfish vorläufig nur Ergebnisse. */
@@ -162,63 +162,118 @@ function gameList(a) {
   for (const [h, l] of [[L('Gut gelaufen', 'Went well'), won], [L('Noch mal anschauen', 'Worth a second look'), lost]]) if (l.length) { const ul = el('ul'); l.forEach(g => ul.append(el('li', '', null, link(g.url, `${g.op} (${g.opr})`), ' ' + new Date(g.t * 1000).toLocaleDateString(DE ? 'de-DE' : 'en-GB')))); box.append(el('div', '', null, el('h3', '', h), ul)); }
   return box;
 }
+/* ---------- Theorie, Erklärungen, Bewertungsleiste ---------- */
+/* Theorie = Stellungen aus der Lichess-Liste und aus Wikibooks. Erklärungen stammen nur aus Wikibooks, nichts wird ergänzt. */
+let TH = null, he = null, chain = Promise.resolve(); const EC = new Map();
+const thReady = fetch(ROOT + 'theory.json').then(r => r.json()).then(t => { TH = { h: new Set(t.h.match(/.{9}/g)), t: t.t }; }).catch(() => {});
+export function hash(s) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (131071 & b) + (a >>> 0)).toString(36).padStart(10, '0').slice(-9); }
+const isBook = fen => !!TH?.h.has(hash(epd(fen)));
+/* Bewertung aus Sicht von Weiß; veraltete Anfragen werden übersprungen */
+function evalFen(fen, want = () => true) {
+  if (EC.has(fen)) return Promise.resolve(EC.get(fen));
+  const p = chain.then(async () => {
+    if (EC.has(fen)) return EC.get(fen); if (!want()) return null;
+    he ??= engine(); try { await he.ok; } catch (e) { he?.stop(); he = null; throw e; }
+    const r = await he.ev(fen, 'go depth 15 movetime 1500'); if (!r) return null; const v = { cp: fen.split(' ')[1] === 'w' ? r.cp : -r.cp, best: r.best }; EC.set(fen, v); return v;
+  });
+  chain = p.catch(() => {}); return p;
+}
+function evalBar(flip) {
+  const fill = el('span', 'evf'), num = el('span', 'evn', '…'), e = el('div', 'evb' + (flip ? ' flip' : ''), null, fill, num); let cur = null; e.setAttribute('role', 'img');
+  return { el: e, set(fen) {
+    cur = fen; evalFen(fen, () => cur === fen).then(v => {
+      if (!v || cur !== fen) return; const m = Math.abs(v.cp) >= 2000, t = m ? (v.cp > 0 ? '+M' : '−M') : sg(v.cp / 100, 1); fill.style.height = 100 * winp(v.cp) + '%'; num.textContent = t; num.classList.toggle('low', v.cp < 0);
+      e.setAttribute('aria-label', L(`Bewertung von Stockfish: ${t} aus Sicht von Weiß`, `Stockfish evaluation: ${t} from White’s side`));
+    }).catch(() => { num.textContent = '–'; });
+  } };
+}
+/* Erklärung zur Stellung nach einem Zug, oder nichts */
+function explain(fen, label) {
+  if (!TH || !isBook(fen)) return null; const k = hash(epd(fen)), t = TH.t[k], name = DATA?.names[epd(fen)], box = el('div', 'exp', null, el('b', '', label + (name ? ': ' + name : '')));
+  if (!t) { box.append(el('p', 'mut', L('Theoriezug. Dazu gibt es in der freien Quelle keine Erklärung.', 'Theory move. The free source has no explanation for it.'))); return box; }
+  const [page, rev, en, de] = t, own = DE && de; (own || en).split('\n').forEach(x => { const p = el('p', '', x); if (DE && !own) p.lang = 'en'; box.append(p); });
+  const a = link('https://en.wikibooks.org/w/index.php?title=' + encodeURIComponent('Chess_Opening_Theory/' + page.replace(/ /g, '_')) + '&oldid=' + rev, 'Wikibooks'); box.append(el('p', 'src', null, own ? 'Quelle, übersetzt und gekürzt: ' : L('Quelle, englischer Originaltext, gekürzt: ', 'Source, shortened: '), a, ', CC BY-SA 4.0')); return box;
+}
+const plyLabel = (i, m) => `${(i >> 1) + 1}${i % 2 ? '…' : '.'} ${san(m)}`;
+
 /* Zugfolge zum Durchklicken; at = Startstellung, marks = Felder der Endstellung */
 function player(line, flip, at, marks, train = () => [line, 0]) {
   const c = new Chess(), pos = [{ f: c.fen(), m: {} }]; for (const m of line) { const v = c.move(m); pos.push({ f: c.fen(), m: { [v.from]: 'hl', [v.to]: 'hl' } }); }
   if (marks) pos.at(-1).m = marks;
-  let i = at; const bw = el('div'), mv = el('div', 'moves'), btn = [], nav = el('div', 'nav');
+  let i = at; const bw = el('div'), mv = el('div', 'moves'), btn = [], nav = el('div', 'nav'), note = el('div', 'note2'), under = el('div', '', null, mv, note), bar = evalBar(flip), bdrow = el('div', 'bdrow', null, bar.el, bw);
   line.forEach((m, k) => { if (k % 2 === 0) mv.append(el('span', '', k / 2 + 1 + '.')); const b = el('button', '', san(m)); b.onclick = () => { i = k + 1; draw(); }; btn.push(b); mv.append(b); });
   const B = (t, a, f) => { const b = el('button', '', t); b.setAttribute('aria-label', a); b.onclick = f; nav.append(b); return b; };
   const go = d => { i = clamp(i + d, 0, pos.length - 1); draw(); };
   const b0 = B('«', L('Zum Anfang', 'To start'), () => go(-99)), b1 = B('‹', L('Zug zurück', 'Previous move'), () => go(-1)), b2 = B('›', L('Nächster Zug', 'Next move'), () => go(1)), b3 = B('»', L('Zum Ende', 'To end'), () => go(99));
-  function draw() { bw.replaceChildren(board(pos[i].f, flip, pos[i].m)); btn.forEach((b, k) => b.classList.toggle('on', k === i - 1)); b0.disabled = b1.disabled = !i; b2.disabled = b3.disabled = i === pos.length - 1; }
-  const top = el('div', 'bd'), pb = el('button', 'play', L('Selbst spielen', 'Play it yourself')); pb.onclick = () => { mv.hidden = true; const st = step; step = null; play(top, ...train(i), flip, () => { mv.hidden = false; step = st; top.replaceChildren(bw, nav, pb); pb.focus(); }); };
-  top.append(bw, nav, pb); draw(); return { top, mv, go };
+  function text() {
+    btn.forEach((b, k) => b.classList.toggle('bk', isBook(pos[k + 1].f))); note.replaceChildren(); if (!i || !TH) return;
+    const e = explain(pos[i].f, plyLabel(i - 1, line[i - 1])); note.append(e || el('p', 'mut', L('Hier endet die Theorie aus den freien Quellen. Deshalb gibt es keine Erklärung mehr.', 'Theory from the free sources ends here, so there is no explanation any more.')));
+  }
+  function draw() { bw.replaceChildren(board(pos[i].f, flip, pos[i].m)); bar.set(pos[i].f); btn.forEach((b, k) => b.classList.toggle('on', k === i - 1)); b0.disabled = b1.disabled = !i; b2.disabled = b3.disabled = i === pos.length - 1; text(); }
+  const top = el('div', 'bd'), pb = el('button', 'play', L('Selbst spielen', 'Play it yourself')); pb.onclick = () => { under.hidden = true; const st = step; step = null; play(top, ...train(i), flip, () => { under.hidden = false; step = st; top.replaceChildren(bdrow, nav, pb); bar.set(pos[i].f); pb.focus(); }); };
+  top.append(bdrow, nav, pb); draw(); if (!TH) thReady.then(text); return { top, mv: under, go };
 }
-/* Selbst spielen: erst die Variante, danach oder nach einer Abweichung antwortet Stockfish. */
-let pe = null, pg = 0, he = null, hn = 0;
+
+/* ---------- Selbst spielen ---------- */
+let pe = null, pg = 0, hn = 0;
 function endPlay() { pg++; pe?.stop(); pe = null; }
+/* Fehlergrenzen wie bei Lichess: Verlust an Gewinnchance ab 5, 10 und 15 Prozentpunkten */
+const KIND = {
+  book: ['✓', 'vk', 'Theoriezug', 'Theory move'], good: ['✓', 'vk', 'Guter Zug', 'Good move'], fine: ['', 'vk', 'Spielbar', 'Playable'],
+  inacc: ['?!', 'vs', 'Ungenau', 'Inaccuracy'], mist: ['?', 'vx', 'Falscher Zug', 'Wrong move'], blun: ['??', 'vx', 'Grober Fehler', 'Blunder']
+};
+export function verdict(loss, book) { return loss >= .15 ? 'blun' : loss >= .10 ? 'mist' : book ? 'book' : loss >= .05 ? 'inacc' : loss >= .02 ? 'fine' : 'good'; }
 function play(host, line, from, flip, back) {
-  endPlay(); const my = pg, c = new Chess(), t = new Chess(); line.forEach(m => t.move(m)); const book = t.history(), me = flip ? 'b' : 'w', skill = clamp(Math.round(((S?.rating || 1200) - 900) / 100), 0, 20);
-  book.slice(0, from).forEach(m => c.move(m)); let sel = null, busy = false, hint = null, left = book.length <= from;
-  const bw = el('div'), msg = el('p', 'msg'), nav = el('div', 'nav txt'), B = (x, f) => { const b = el('button', '', x); b.type = 'button'; b.onclick = f; nav.append(b); return b; };
+  endPlay(); const my = pg, c = new Chess(), t = new Chess(); line.forEach(m => t.move(m)); const trained = t.history(), me = flip ? 'b' : 'w', skill = clamp(Math.round(((S?.rating || 1200) - 900) / 100), 0, 20);
+  trained.slice(0, from).forEach(m => c.move(m)); let sel = null, busy = false, hint = null, hold = false, tk = 0; const V = {}, fens = [c.fen()]; { const u = new Chess(); fens[0] = u.fen(); trained.slice(0, from).forEach(m => { u.move(m); fens.push(u.fen()); }); }
+  const bw = el('div'), bar = evalBar(flip), msg = el('p', 'msg'), nav = el('div', 'nav txt'), list = el('div', 'moves plist'), ex = el('div', 'note2'), B = (x, f, k) => { const b = el('button', k || '', x); b.type = 'button'; b.onclick = f; nav.append(b); return b; };
   msg.setAttribute('role', 'status');
-  const next = () => { const h = c.history(); return h.length < book.length && h.every((m, i) => m === book[i]) ? book[h.length] : null; };
-  const say = x => msg.textContent = x, mine = () => c.turn() === me && !c.isGameOver();
-  const eng = async () => { if (!pe) { say(L('Stockfish wird geladen …', 'Loading Stockfish …')); pe = engine(); } await pe.ok; return pe; };
-  const bu = B(L('Zurücknehmen', 'Take back'), () => { if (busy || c.history().length <= from) return; hint = sel = null; do c.undo(); while (c.history().length > from && c.turn() !== me); say(L('Du bist am Zug.', 'Your move.')); draw(); if (c.turn() !== me) reply(); });
+  const len = () => c.history().length, next = () => { const h = c.history(); return h.length < trained.length && h.every((m, i) => m === trained[i]) ? trained[h.length] : null; };
+  const say = (x, k = '') => { msg.textContent = x; msg.className = 'msg ' + k; }, mine = () => c.turn() === me && !c.isGameOver(), live = k => my === pg && k === tk;
+  const mySide = cp => winp(me === 'w' ? cp : -cp), fail = () => say(L('Stockfish läuft in diesem Browser nicht. Züge lassen sich deshalb nicht bewerten.', 'Stockfish does not run in this browser, so moves cannot be rated.'));
+  const bu = B(L('‹ Zug zurück', '‹ Take back'), () => { if (len() <= from) return; tk++; busy = hold = false; hint = sel = null; do { c.undo(); delete V[len()]; fens.pop(); } while (len() > from && c.turn() !== me); say(L('Zug zurückgenommen. Du bist am Zug.', 'Move taken back. Your move.')); draw(); if (c.turn() !== me) reply(); }, 'undo');
+  const bw2 = B(L('Trotzdem weiter', 'Play on anyway'), () => { if (!hold) return; hold = false; if (!over()) reply(); else draw(); });
   const bt = B(L('Tipp', 'Hint'), async () => {
-    if (busy || !mine()) return; const n = next(); let v;
-    if (n) v = new Chess(c.fen()).move(n);
-    else { busy = true; draw(); try { const e = await eng(); e.opt('Skill Level', 20); const r = await e.ev(c.fen()); if (my !== pg || !r?.best) return; v = new Chess(c.fen()).move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] }); } catch { if (my === pg) { busy = false; draw(); say(L('Stockfish läuft in diesem Browser nicht.', 'Stockfish does not run in this browser.')); } return; } busy = false; }
-    hint = { [v.from]: 'good', [v.to]: 'good' }; say(L(`Tipp: ${san(v.san)}`, `Hint: ${v.san}`)); draw();
+    if (!can()) return; let v; const n = next(), k = tk;
+    if (n) v = new Chess(c.fen()).move(n); else { busy = true; draw(); try { const r = await evalFen(c.fen()); if (!live(k)) return; if (r?.best) v = new Chess(c.fen()).move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] }); } catch { if (live(k)) fail(); } if (!live(k)) return; busy = false; }
+    if (v) { hint = { [v.from]: 'good', [v.to]: 'good' }; say(L(`Tipp: ${san(v.san)}`, `Hint: ${v.san}`)); } draw();
   });
   B(L('Neu starten', 'Restart'), () => play(host, line, from, flip, back)); B(L('Beenden', 'Exit'), () => { endPlay(); back(); });
   function over() {
     if (!c.isGameOver()) return false;
     say(c.isCheckmate() ? (c.turn() === me ? L('Matt. Stockfish gewinnt.', 'Checkmate. Stockfish wins.') : L('Matt. Du gewinnst!', 'Checkmate. You win!')) : L('Remis.', 'Draw.')); return true;
   }
-  async function reply(note = '') {
-    busy = true; draw(); const n = next();
+  async function reply(note = '', cls = '') {
+    const k = ++tk; busy = true; draw();
     try {
-      await new Promise(f => setTimeout(f, 350)); if (my !== pg) return;
-      let v; if (n) v = c.move(n);
-      else { const e = await eng(); if (my !== pg) return; e.opt('Skill Level', skill); const r = await e.ev(c.fen(), 'go movetime 400'); if (my !== pg || !r?.best) return; v = c.move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] }); }
-      busy = false; if (over()) return draw();
-      let x = note; if (!x && !next() && !left) x = L('Variante geschafft! Ab hier spielt Stockfish gegen dich.', 'Line complete! From here Stockfish plays against you.'); if (!next()) left = true;
-      say((x ? x + ' ' : '') + L(`Gegner: ${san(v.san)}. Du bist am Zug.`, `Opponent: ${v.san}. Your move.`));
-    } catch { if (my !== pg) return; busy = false; say(L('Stockfish läuft in diesem Browser nicht. Du kannst den Zug zurücknehmen und die Variante weiter üben.', 'Stockfish does not run in this browser. You can take the move back and keep practising the line.')); }
+      await new Promise(f => setTimeout(f, 300)); if (!live(k)) return; const n = next(), inBook = isBook(c.fen()); let v;
+      if (n) v = c.move(n);
+      else { let r; if (inBook) r = await evalFen(c.fen()); else { if (!pe) pe = engine(); await pe.ok; if (!live(k)) return; pe.opt('Skill Level', skill); r = await pe.ev(c.fen(), 'go movetime 400'); } if (!live(k) || !r?.best) return; v = c.move({ from: r.best.slice(0, 2), to: r.best.slice(2, 4), promotion: r.best[4] }); }
+      fens.push(c.fen()); busy = false; if (over()) return draw();
+      const end = inBook && !isBook(c.fen()) ? L(' Hier endet die Theorie. Ab jetzt bewertet nur noch Stockfish.', ' Theory ends here. From now on only Stockfish rates the moves.') : '';
+      say((note ? note + ' ' : '') + L(`Gegner: ${san(v.san)}. Du bist am Zug.`, `Opponent: ${v.san}. Your move.`) + end, cls);
+    } catch { if (!live(k)) return; busy = false; fail(); }
     draw();
   }
-  function tryMove(a, b) {
-    const n = next(); let v; try { v = c.move({ from: a, to: b, promotion: 'q' }); } catch { return false; }
-    sel = hint = null; let note = '';
-    if (n && v.san !== n) { note = L(`Die Variante geht hier mit ${san(n)} weiter. Du kannst zurücknehmen oder einfach weiterspielen.`, `The line continues with ${n} here. You can take back or simply play on.`); left = true; }
-    if (over()) { draw(); return true; }
-    if (!note && n && !next()) { note = L('Variante geschafft! Ab hier spielt Stockfish gegen dich.', 'Line complete! From here Stockfish plays against you.'); left = true; }
-    say(note || L(`Richtig: ${san(v.san)}`, `Correct: ${v.san}`)); if (!n && !note) say(''); reply(note); return true;
+  async function judge(v, n, before, after, k) {
+    let kind, a, b; const book = isBook(after); await thReady;
+    try { a = await evalFen(before); b = await evalFen(after); } catch { a = null; } if (!live(k)) return;
+    if (!a || !b) { busy = false; V[len() - 1] = book ? 'book' : null; if (book) return over() ? draw() : reply(L('Theoriezug.', 'Theory move.')); fail(); hold = true; return draw(); }
+    const same = a.best && a.best.slice(0, 4) === v.from + v.to, loss = same ? 0 : mySide(a.cp) - mySide(b.cp); kind = verdict(loss, isBook(after)); V[len() - 1] = kind; busy = false;
+    const wv = x => Math.abs(x) >= 2000 ? (x > 0 ? '+M' : '−M') : sg(x / 100, 1), K = KIND[kind], best = a.best ? new Chess(before).move({ from: a.best.slice(0, 2), to: a.best.slice(2, 4), promotion: a.best[4] }).san : null;
+    let x = `${san(v.san)}: ${DE ? K[2] : K[3]}.`; const bad = ['inacc', 'mist', 'blun'].includes(kind);
+    if (bad) {
+      if (isBook(after)) x += L(' Der Zug kommt in der Theorie vor, Stockfish hält ihn aber für schlecht.', ' The move is known in theory, but Stockfish considers it bad.');
+      x += L(` Bewertung: ${wv(a.cp)} → ${wv(b.cp)}.`, ` Evaluation: ${wv(a.cp)} → ${wv(b.cp)}.`); if (n) { const u = new Chess(before); u.move(n); x += isBook(u.fen()) ? L(` Theorie ist hier ${san(n)}.`, ` Theory here is ${n}.`) : L(` Die geübte Variante spielt ${san(n)}.`, ` The training line plays ${n}.`); } if (best && best !== n) x += L(` Stockfish spielt ${san(best)}.`, ` Stockfish plays ${best}.`);
+    } else if (n && v.san !== n) x += L(` Die geübte Variante geht mit ${san(n)} weiter.`, ` The line you are training continues with ${n}.`);
+    if (isBook(before) && !isBook(after)) x += bad ? '' : L(' Die Theorie aus den Quellen endet hier, ab jetzt bewertet nur noch Stockfish.', ' Theory from the sources ends here, from now on only Stockfish rates the moves.');
+    if (over()) return draw(); if (bad) { hold = true; say(x, K[1]); return draw(); } reply(x, K[1]);
   }
-  const own = q => c.get(q)?.color === me, can = () => !busy && mine();
+  function tryMove(p, q) {
+    const n = next(), before = c.fen(); let v; try { v = c.move({ from: p, to: q, promotion: 'q' }); } catch { return false; }
+    const k = ++tk; fens.push(c.fen()); sel = hint = null; busy = true; say(L(`${san(v.san)} wird geprüft …`, `Checking ${v.san} …`)); draw(); judge(v, n, before, c.fen(), k); return true;
+  }
+  const own = q => c.get(q)?.color === me, can = () => !busy && !hold && mine();
   function tap(q) { if (!can()) return; if (sel && sel !== q && tryMove(sel, q)) return; sel = own(q) && sel !== q ? q : null; draw(); }
   function wire(b) {
     b.onclick = e => { if (e.detail === 0) { const q = e.target.closest('[data-sq]')?.dataset.sq; if (q) { tap(q); bw.querySelector(`[data-sq=${q}]`)?.focus(); } } };
@@ -234,11 +289,14 @@ function play(host, line, from, flip, back) {
     };
   }
   function draw() {
-    const m = {}, h = c.history({ verbose: true }).at(-1); if (h) m[h.from] = m[h.to] = 'hl'; Object.assign(m, hint || {});
+    const m = {}, H = c.history({ verbose: true }), h = H.at(-1), kd = V[H.length - 1]; if (h) m[h.from] = m[h.to] = kd ? KIND[kd][1] : 'hl'; Object.assign(m, hint || {});
     if (sel) { m[sel] = 'hl'; c.moves({ square: sel, verbose: true }).forEach(v => m[v.to] = (m[v.to] ? m[v.to] + ' ' : '') + 'to'); }
-    bw.replaceChildren(board(c.fen(), flip, m, wire)); bu.disabled = busy || c.history().length <= from; bt.disabled = !can();
+    bw.replaceChildren(board(c.fen(), flip, m, wire)); if (h && kd && KIND[kd][0]) bw.querySelector(`[data-sq=${h.to}]`).append(el('span', 'gly ' + KIND[kd][1], KIND[kd][0]));
+    bar.set(c.fen()); bu.disabled = len() <= from; bw2.hidden = !hold; bt.disabled = !can(); bu.classList.toggle('hot', hold);
+    list.replaceChildren(...H.flatMap((x, i) => { const z = V[i], s = el('span', 'pm ' + (z ? KIND[z][1] : ''), san(x.san) + (z && ['?!', '?', '??'].includes(KIND[z][0]) ? KIND[z][0] : '')); return i % 2 ? [s, ' '] : [el('span', '', (i >> 1) + 1 + '.'), s, ' ']; }));
+    ex.replaceChildren(...[H.length - 2, H.length - 1].filter(i => i >= 0 && !['inacc', 'mist', 'blun'].includes(V[i])).map(i => explain(fens[i + 1], plyLabel(i, H[i].san))).filter(Boolean));
   }
-  host.replaceChildren(bw, msg, nav); say(L('Zieh eine Figur oder tippe sie an und dann das Zielfeld.', 'Drag a piece, or tap it and then the target square.')); draw(); if (c.turn() !== me) reply();
+  host.replaceChildren(el('div', 'bdrow', null, bar.el, bw), msg, nav, list, ex); say(L('Zieh eine Figur oder tippe sie an und dann das Zielfeld.', 'Drag a piece, or tap it and then the target square.')); draw(); thReady.then(() => my === pg && draw()); if (c.turn() !== me) reply();
 }
 /* Verlängert eine offizielle Zugfolge mit den besten Zügen von Stockfish. */
 async function extend(o) {
@@ -251,9 +309,9 @@ function variants(r) {
   Object.entries(m).sort((a, b) => b[1].length - a[1].length).slice(0, 6).forEach(([n, a]) => ul.append(el('li', '', L(`${a.length}× ${n}: ${pct(sum(a, g => g.s) / a.length)} der Punkte`, `${a.length}× ${n}: ${pct(sum(a, g => g.s) / a.length)} of the points`)))); return el('div', 'vars', null, el('h3', '', L('Genau so gespielt', 'Exactly what was played')), ul);
 }
 function learn(row, r) {
-  const o = r.o, flip = o.side[0] === 'b', p = player(o.line, flip, o.key), evl = (flip ? -1 : 1) * o.ev / 100, idea = DE ? o.ideaDe : o.ideaEn, my = ++hn;
-  const ok = pick(row, nm(o), p.top, p.mv, ...(nm(o) !== o.lname ? [el('p', 'mut', L('Offizieller Name: ', 'Official name: ') + o.lname)] : []), ...(idea ? [el('p', '', (o.fam ? nm(o.fam) + ': ' : '') + idea)] : []),
-    el('p', 'mut', !o.full ? L('Stockfish berechnet die Fortsetzung …', 'Stockfish is working out the continuation …') : (o.sfl ? L(`Ab Zug ${Math.floor(o.key / 2) + 1} berechnet von Stockfish. `, `From move ${Math.floor(o.key / 2) + 1} worked out by Stockfish. `) : '') + L(`Am Ende dieser Variante steht es für dich ${sg(evl, 1)}.`, `At the end of this line you stand at ${sg(evl, 1)}.`)),
+  const o = r.o, flip = o.side[0] === 'b', p = player(o.line, flip, o.key), evl = o.ev / 100, my = ++hn;
+  const ok = pick(row, nm(o), p.top, p.mv, ...(nm(o) !== o.lname ? [el('p', 'mut', L('Offizieller Name: ', 'Official name: ') + o.lname)] : []),
+    el('p', 'mut', !o.full ? L('Stockfish berechnet die Fortsetzung …', 'Stockfish is working out the continuation …') : (o.sfl ? L(`Ab Zug ${Math.floor(o.key / 2) + 1} berechnet von Stockfish. `, `From move ${Math.floor(o.key / 2) + 1} worked out by Stockfish. `) : '') + L(`Am Ende dieser Variante steht es ${sg(evl, 1)} (plus: Weiß besser, minus: Schwarz besser).`, `At the end of this line it stands at ${sg(evl, 1)} (plus: White is better, minus: Black is better).`)),
     el('p', '', null, link('https://lichess.org/opening/' + encodeURIComponent(o.lname.normalize('NFD').replace(/[^\w\s-]/g, '').replace(/ /g, '_')), L('Varianten auf Lichess', 'Lines on Lichess')), ' · ', link('https://lichess.org/study/search?q=' + encodeURIComponent(o.lname.replace(/:/g, '')), L('Kostenlose Studien', 'Free studies'))), ...(r.a.length ? [variants(r), gameList(r.a)] : []));
   if (!ok) return; step = p.go;
   if (!o.full) extend(o).then(() => { if (my === hn && picked === row && row.isConnected && !p.top.querySelector('.msg')) { if (narrow.matches) picked = null; learn(row, r); } }).catch(() => { he?.stop(); he = null; });
@@ -275,9 +333,9 @@ function row(no, name, text, big, sc, ex, act) {
   if (ex != null) { const t = el('span', 'tick'); t.style.left = 100 * ex + '%'; bar.append(t); }
   b.setAttribute('aria-expanded', 'false'); b.append(el('span', 'no', no), el('span', 'tx', null, el('b', '', name), el('span', 'why', text)), el('span', 'res', null, num, bar)); b.onclick = () => act(b); return b;
 }
-const mean = a => sum(a, x => x) / a.length, evBig = r => r.ev ? sg(mean(r.ev) / 100, 1) : '…';
+const mean = a => sum(a, x => x) / a.length, evBig = r => r.ev ? sg((r.a[0].w ? 1 : -1) * mean(r.ev) / 100, 1) : '…';
 function opRow(r, fresh, i) {
-  const b = row(i, nm(r.o), why(r, fresh), fresh ? sg((r.o.side[0] === 'w' ? 1 : -1) * r.o.evk / 100, 1) : evBig(r), fresh ? r.pop.s : r.sc, fresh ? null : r.ex, x => { S.sel = r; learn(x, r); }); b.rec = r;
+  const b = row(i, nm(r.o), why(r, fresh), fresh ? sg(r.o.evk / 100, 1) : evBig(r), fresh ? r.pop.s : r.sc, fresh ? null : r.ex, x => { S.sel = r; learn(x, r); }); b.rec = r;
   if (nm(r.o) !== r.o.lname) b.querySelector('b').after(el('span', 'off', r.o.lname)); return b;
 }
 function noBuild() {
@@ -295,7 +353,7 @@ function section(h, sub, list, fresh) {
 function renderTab(keep = false) {
   const t = S.tabs[tab], out = $('#tabout'); document.querySelectorAll('#tabs button').forEach(b => { const on = b.dataset.t === tab; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
   if (!keep) { endPlay(); picked = null; step = null; place(); } out.replaceChildren(); if (t.tot < 20) out.append(el('p', 'note', L(`Nur ${t.tot} Partien in diesem Bereich. Die Vorschläge stützen sich hier vor allem auf andere Spieler deines Niveaus.`, `Only ${t.tot} games in this area. Suggestions here rely mostly on other players at your level.`)));
-  out.append(section(L('Ausbauen', 'Build on this'), L('Sortiert vor allem nach Stockfish. Große Zahl: deine durchschnittliche Stellung nach 10 Zügen, in Bauern. Balken: deine Punkte, Strich: erwartet.', 'Sorted mainly by Stockfish. Big number: your average position after 10 moves, in pawns. Bar: your points, tick: expected.'), t.build, false), section(L('Neu ausprobieren', 'Try something new'), L('Spielst du kaum. Große Zahl: So bewertet Stockfish die Eröffnung aus deiner Sicht. Balken: Punkte von Lichess-Spielern auf etwa deinem Niveau.', 'You rarely play these. Big number: Stockfish’s rating of the opening from your side. Bar: points scored by Lichess players around your level.'), t.fresh, true));
+  out.append(section(L('Ausbauen', 'Build on this'), L('Sortiert vor allem nach Stockfish. Große Zahl: durchschnittliche Stellung nach 10 Zügen (plus: Weiß besser, minus: Schwarz besser). Balken: deine Punkte, Strich: erwartet.', 'Sorted mainly by Stockfish. Big number: average position after 10 moves (plus: White is better, minus: Black is better). Bar: your points, tick: expected.'), t.build, false), section(L('Neu ausprobieren', 'Try something new'), L('Spielst du kaum. Große Zahl: So bewertet Stockfish die Eröffnung (plus: Weiß besser, minus: Schwarz besser). Balken: Punkte von Lichess-Spielern auf etwa deinem Niveau.', 'You rarely play these. Big number: Stockfish’s rating of the opening (plus: White is better, minus: Black is better). Bar: points scored by Lichess players around your level.'), t.fresh, true));
   if (keep) return remark(); if (!narrow.matches) out.querySelector('.row')?.click();
 }
 /* Nach dem Neusortieren bleibt offen, was der Nutzer gerade ansieht. */
@@ -317,10 +375,10 @@ function render(user) {
 
 /* ---------- Stockfish ---------- */
 function engine() {
-  const w = new Worker(ROOT + 'lib/stockfish-19-lite-single.js'); let cb = null, cp = 0, ready; const ok = new Promise((f, j) => { ready = f; w.onerror = () => { cb?.(null); j(new Error('sf')); }; setTimeout(() => j(new Error('sf')), 45000); });
+  const w = new Worker(ROOT + 'lib/stockfish-19-lite-single.js'); let cb = null, cp = 0, ready, q = Promise.resolve(), dead = false; const ok = new Promise((f, j) => { ready = f; w.onerror = () => { cb?.(null); j(new Error('sf')); }; setTimeout(() => j(new Error('sf')), 45000); });
   w.onmessage = ({ data }) => { const s = String(data), m = s.match(/score (cp|mate) (-?\d+)/); if (s.startsWith('uciok')) ready(); if (m) cp = m[1] === 'cp' ? +m[2] : Math.sign(+m[2] || -1) * 2000; if (s.startsWith('bestmove') && cb) { const f = cb; cb = null; f({ cp: clamp(cp, -2000, 2000), best: s.split(' ')[1] }); } };
   w.postMessage('uci');
-  return { ok, stop: () => { cb?.(null); w.terminate(); }, opt: (n, v) => w.postMessage(`setoption name ${n} value ${v}`), ev: (fen, go = 'go depth 12 movetime 500') => new Promise(f => { const c = new Chess(fen); if (c.isGameOver()) return f({ cp: c.isCheckmate() ? -2000 : 0, best: null }); cb = f; w.postMessage('position fen ' + fen); w.postMessage(go); }) };
+  return { ok, stop: () => { dead = true; cb?.(null); w.terminate(); }, opt: (n, v) => w.postMessage(`setoption name ${n} value ${v}`), ev: (fen, go = 'go depth 12 movetime 500') => q = q.then(() => dead ? null : new Promise(f => { const c = new Chess(fen); if (c.isGameOver()) return f({ cp: c.isCheckmate() ? -2000 : 0, best: null }); cb = f; w.postMessage('position fen ' + fen); w.postMessage(go); })) };
 }
 async function deep(my) {
   const st = $('#est'), R = S, K = clamp((navigator.hardwareConcurrency || 2) - 1, 1, 3), pool = Array.from({ length: K }, engine), all = { stop: () => pool.forEach(e => e.stop()) }; sf = all; st.textContent = L('Stockfish wird geladen …', 'Loading Stockfish …');

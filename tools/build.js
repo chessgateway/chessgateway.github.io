@@ -10,7 +10,7 @@ if(o.side[0]==='b')o.key=Math.max(o.key,2);
 o.raw=[0,1,2,3,4].map(b=>P.filter(p=>p[1]===b&&R.test(p[0])).reduce((t,p)=>[t[0]+p[2],t[1]+(o.side[0]==='w'?p[3]:p[2]-p[3])],[0,0]))}
 for(const o of cat){const S=cat.filter(q=>q.side===o.side&&(o.side!=='wx'||q.grp===o.grp));o.pop=o.raw.map(([n,s],b)=>{let a=0,z=0;for(const q of S){a+=q.raw[b][0];z+=q.raw[b][1]}const m=z/a;return{n,s:+(n?s/n:0).toFixed(3),e:+((s-m*n)/(n+300)).toFixed(4)}})}
 console.log('Partien',N);if(process.argv[2])for(const o of cat)console.log(o.id.padEnd(11),o.key,o.lname.padEnd(45),o.pop.map(p=>p.n+'/'+Math.round(p.s*1000)/10).join('  '));
-for(const o of cat){delete o.raw;delete o.fen;delete o.best}
+for(const o of cat){delete o.raw;delete o.fen;delete o.best;delete o.ideaDe;delete o.ideaEn}
 // Offizielle Namen: kürzeste Zugfolge je Variante aus lichess-org/chess-openings
 const G=n=>n.replace(/^Vienna Gambit/,'Vienna Game: Vienna Gambit').split(',')[0].trim(),lines={};for(const[n,p]of J('lines.json')){const g=G(n);if(!lines[g]||p.split(' ').length<lines[g].split(' ').length)lines[g]=p}
 const rules=JSON.parse(fs.readFileSync(D+'tools/rules.json'));for(const o of cat)o.must=rules[o.id];
