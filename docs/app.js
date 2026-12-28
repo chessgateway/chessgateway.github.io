@@ -68,7 +68,7 @@ async function prepare(games, user, my) {
     const mv = movesOf(g.pgn); if (mv.length < 6) continue;
     const path = walk(mv); let name = ''; for (const p of path) if (p.n && !(name && mv[0] !== 'Nf3' && /^Zukertort/.test(p.n))) name = p.n; // 1.e4 d5 2.Nf3 bleibt Skandinavisch
     const side = w ? (mv[0] === 'e4' && mv[1] !== 'e5' ? 'wx' : 'w') : mv[0] === 'e4' ? 'b4' : mv[0] === 'd4' ? 'bd' : 'bo';
-    res.push({ w, side, mv, path, name, grp: groupOf(name, mv), url: /^https:\/\/www\.chess\.com\//.test(g.url) ? g.url : null, t: g.end_time, tc: g.time_class, me: me.rating, op: op.username, opr: op.rating, s: me.result === 'win' ? 1 : DRAW.includes(me.result) ? .5 : 0, x: 1 / (1 + 10 ** ((op.rating - me.rating) / 400)), ids: DATA.cat.filter(o => o.side[0] === (w ? 'w' : 'b') && (w ? true : o.side === side) && o.rx.test(name) && fits(o, mv)).map(o => o.id) });
+    res.push({ w, side, mv, path, name, grp: groupOf(name, mv), url: /^https:\/\/www\.chess\.com\//.test(g.url) ? g.url : null, t: g.end_time, tc: g.time_class, ctl: g.time_control, me: me.rating, op: op.username, opr: op.rating, s: me.result === 'win' ? 1 : DRAW.includes(me.result) ? .5 : 0, x: 1 / (1 + 10 ** ((op.rating - me.rating) / 400)), ids: DATA.cat.filter(o => o.side[0] === (w ? 'w' : 'b') && (w ? true : o.side === side) && o.rx.test(name) && fits(o, mv)).map(o => o.id) });
   }
   return res;
 }
@@ -354,10 +354,19 @@ async function deep(my) {
 }
 
 /* ---------- Ablauf ---------- */
+/* "600" -> 10 Min, "180+2" -> 3 Min + 2 Sek, "1/86400" -> 1 Tag pro Zug */
+export function timeLabel(c) {
+  if (c.includes('/')) { const d = Math.round(+c.split('/')[1] / 86400); return L(`${d} ${d === 1 ? 'Tag' : 'Tage'} pro Zug`, `${d} ${d === 1 ? 'day' : 'days'} per move`); }
+  const [b, i] = c.split('+').map(Number); return (b < 60 ? L(`${b} Sek`, `${b} sec`) : `${nf(b / 60, b % 60 ? 1 : 0)} ${L('Min', 'min')}`) + (i ? ` + ${i} ${L('Sek', 'sec')}` : '');
+}
+function fillTimes(G) {
+  const n = {}; G.forEach(g => n[g.ctl] = (n[g.ctl] || 0) + 1); const sec = c => c.includes('/') ? 1e6 + +c.split('/')[1] : parseInt(c) + (+c.split('+')[1] || 0) / 100;
+  $('#ex').replaceChildren(new Option(L('Alle', 'All'), ''), ...Object.keys(n).sort((a, b) => sec(a) - sec(b)).map(c => new Option(`${timeLabel(c)} (${nf(n[c])} ${n[c] === 1 ? L('Partie', 'game') : L('Partien', 'games')})`, c)));
+}
 function show() {
-  const my = ++run; sf?.stop(); $('#go').disabled = false; const tc = [...document.querySelectorAll('#tc input:checked')].map(i => i.value), G = raw.G.filter(g => tc.includes(g.tc));
+  const my = ++run; sf?.stop(); $('#go').disabled = false; const tc = [...document.querySelectorAll('#tc input:checked')].map(i => i.value), ex = $('#ex').value, G = raw.G.filter(g => ex ? g.ctl === ex : tc.includes(g.tc)); document.querySelectorAll('#tc input').forEach(i => i.disabled = !!ex);
   $('#filt').hidden = false; $('#est').textContent = '';
-  if (G.length < 10) { $('#res').hidden = true; idle(); say(L(`Mit dieser Auswahl gibt es nur ${G.length} gewertete Partien. Wähle oben weitere Bedenkzeiten aus.`, `Only ${G.length} rated games match. Select more time controls above.`)); return; }
+  if (G.length < 10) { $('#res').hidden = true; idle(); say(L(`Zu wenige gewertete Partien mit dieser Auswahl: ${G.length}, nötig sind mindestens 10. Wähle oben eine andere Bedenkzeit.`, `Too few rated games match: ${G.length}, at least 10 are needed. Choose another time control above.`)); return; }
   say(''); S = analyse(G); render(raw.user); deep(my);
 }
 async function start(user) {
@@ -366,7 +375,7 @@ async function start(user) {
     say(L('Profil wird gesucht', 'Looking up profile'), 0);
     if (!DATA) { const r = await fetch(ROOT + 'data.json'); if (!r.ok) throw new Error('data'); DATA = await r.json(); DATA.cat.forEach(o => o.rx = new RegExp(o.re)); }
     const g = await load(user, my); if (!g) return; const G = await prepare(g, user, my); if (!G) return;
-    raw = { user, G }; history.replaceState(null, '', '#' + user); document.querySelectorAll('a.lang').forEach(a => a.hash = user); show();
+    raw = { user, G }; fillTimes(G); history.replaceState(null, '', '#' + user); document.querySelectorAll('a.lang').forEach(a => a.hash = user); show();
   } catch (e) { if (!e.user) console.error(e); if (my === run) say(e.user ? e.message : L('Da ist etwas schiefgelaufen. Bitte die Seite neu laden.', 'Something went wrong. Please reload the page.')); }
   finally { if (my === run || !$('#res').hidden) $('#go').disabled = false; }
 }
@@ -374,7 +383,7 @@ function idle() { endPlay(); picked = null; step = null; stage.replaceChildren(e
 idle();
 TABS.forEach(([t, n]) => { const b = el('button', '', n); b.dataset.t = t; b.setAttribute('role', 'tab'); b.onclick = () => { tab = t; renderTab(); }; $('#tabs').append(b); });
 $('#tabs').onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; const i = TABS.findIndex(x => x[0] === tab); tab = TABS[(i + d + 4) % 4][0]; renderTab(); $(`#tabs [data-t=${tab}]`).focus(); };
-$('#tc').onchange = () => raw && show();
+$('#tc').onchange = $('#ex').onchange = () => raw && show();
 $('#f').onsubmit = e => { e.preventDefault(); const u = parseUser($('#u').value); u ? start(u) : say(L('Bitte einen Chess.com-Spielernamen (ohne Leerzeichen) oder Profil-Link eingeben.', 'Please enter a Chess.com username or profile link.')); };
 /* Name in der Adresszeile (#name), auch wenn die Seite schon offen ist */
 function fromHash() { let t = ''; try { t = decodeURIComponent(location.hash.slice(1)); } catch { } const h = parseUser(t || ' '); if (h) { $('#u').value = h; start(h); } }

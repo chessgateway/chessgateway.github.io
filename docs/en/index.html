@@ -17,7 +17,7 @@
 <h1>Which chess opening suits you?</h1>
 <p class="lead">Enter a Chess.com username or profile link. You will see which openings to build on, which new ones suit you and which mistakes keep coming back.</p>
 <form id="f" role="search"><input id="u" aria-label="Chess.com username or profile link" placeholder="Search a username or paste a profile link" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" required><button id="go">Analyse</button></form>
-<fieldset id="filt" hidden><legend>Time control:</legend><div id="tc"><label><input type="checkbox" value="rapid" checked> Rapid</label><label><input type="checkbox" value="blitz" checked> Blitz</label><label><input type="checkbox" value="bullet"> Bullet</label><label><input type="checkbox" value="daily"> Daily</label></div></fieldset>
+<fieldset id="filt" hidden><legend>Time control:</legend><div id="tc"><label><input type="checkbox" value="bullet" checked> Bullet <small>under 3 min</small></label><label><input type="checkbox" value="blitz" checked> Blitz <small>3 to under 10 min</small></label><label><input type="checkbox" value="rapid" checked> Rapid <small>10 min and up</small></label><label><input type="checkbox" value="daily" checked> Daily <small>days per move</small></label></div><label id="exl">Exact time: <select id="ex"></select></label></fieldset>
 <p id="status" role="status"></p><progress id="bar" max="1" value="0" hidden aria-label="Progress"></progress>
 <noscript>This tool needs JavaScript.</noscript>
 <div id="res" hidden>

@@ -17,7 +17,7 @@
 <h1>Welche Schacheröffnung passt zu dir?</h1>
 <p class="lead">Gib einen Chess.com-Namen oder Profil-Link ein. Du siehst, welche Eröffnungen du ausbauen solltest, welche neuen zu dir passen und welche Fehler sich wiederholen.</p>
 <form id="f" role="search"><input id="u" aria-label="Chess.com-Name oder Profil-Link" placeholder="Spielername suchen oder Profil-Link einfügen" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" required><button id="go">Analysieren</button></form>
-<fieldset id="filt" hidden><legend>Bedenkzeit:</legend><div id="tc"><label><input type="checkbox" value="rapid" checked> Rapid</label><label><input type="checkbox" value="blitz" checked> Blitz</label><label><input type="checkbox" value="bullet"> Bullet</label><label><input type="checkbox" value="daily"> Fernschach</label></div></fieldset>
+<fieldset id="filt" hidden><legend>Bedenkzeit:</legend><div id="tc"><label><input type="checkbox" value="bullet" checked> Bullet <small>unter 3 Min</small></label><label><input type="checkbox" value="blitz" checked> Blitz <small>3 bis unter 10 Min</small></label><label><input type="checkbox" value="rapid" checked> Rapid <small>ab 10 Min</small></label><label><input type="checkbox" value="daily" checked> Fernschach <small>Tage pro Zug</small></label></div><label id="exl">Genaue Zeit: <select id="ex"></select></label></fieldset>
 <p id="status" role="status"></p><progress id="bar" max="1" value="0" hidden aria-label="Fortschritt"></progress>
 <noscript>Dieses Werkzeug braucht JavaScript.</noscript>
 <div id="res" hidden>

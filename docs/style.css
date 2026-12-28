@@ -40,3 +40,4 @@ header{display:flex;justify-content:space-between;padding-top:20px;font-weight:7
 .play{width:100%;margin-top:2px;background:var(--hi);color:var(--ink);font:700 1.15rem var(--h);min-height:46px}.play:hover{background:#ffe6b3}
 .msg{min-height:3em;margin:10px 0}.nav.txt{flex-wrap:wrap}.nav.txt button{font-size:1rem;padding:6px 10px}
 .off{display:block;font-size:.85rem;color:var(--mut)}.row.on .off{color:#46525c}.vars{font-size:.92rem;margin-top:12px}
+#tc small{color:var(--mut)}#exl{display:block;margin-top:8px}#ex{font:inherit;color:inherit;padding:6px 8px;border:1px solid #9aa7b1;background:#fff;max-width:100%}#tc:has(:disabled){opacity:.5}
