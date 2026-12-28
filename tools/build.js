@@ -1,6 +1,6 @@
 // Baut docs/data.json und die HTML-Seiten: node tools/build.js
 const fs=require('fs'),path=require('path'),D=path.join(__dirname,'..')+path.sep,T=D+'tools/data/';
-const MAIL='';
+const MAIL='tripperidu@gmail.com';
 const REPO='https://github.com/chessgateway/chessgateway.github.io',URL='https://chessgateway.github.io/';
 const J=f=>JSON.parse(fs.readFileSync(T+f,'utf8')),names=J('names.json'),pop=J('pop.json'),cat=J('cat.json');
 (async()=>{const{Chess}=await import('file:///'+(D+'docs/lib/chess.js').replace(/\\/g,'/').replace(/ /g,'%20'));
