@@ -49,3 +49,4 @@ header{display:flex;justify-content:space-between;padding-top:20px;font-weight:7
 .plist{margin-top:12px}.moves .pm{color:inherit;margin-left:5px}.moves .pm.vk{color:#a8dc9c}.moves .pm.vs{color:#f2c56b}.moves .pm.vx{color:#ff9d8a;font-weight:700}.moves .bk{text-decoration:underline;text-decoration-color:#86c27a;text-underline-offset:5px;text-decoration-thickness:2px}
 .exp{border-top:1px solid #3c4d5a;padding-top:10px;margin-top:10px}.exp p{margin:4px 0}.src{font-size:.82rem;color:#b3bfc8}
 @media(prefers-reduced-motion:reduce){.evf{transition:none}}
+#site{border:0;padding:0;margin:8px 0;display:flex;gap:4px 16px;flex-wrap:wrap}#site legend{float:left;padding:0}#site input{accent-color:var(--g)}#sum h2 small{font-size:.6em;font-weight:400}

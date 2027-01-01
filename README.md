@@ -1,7 +1,7 @@
 # ChessGateway – Chess Opening Finder / Eröffnungsfinder
 
-Which chess opening suits you? Enter a Chess.com profile and get suggestions based on your own games.
-Welche Schacheröffnung passt zu dir? Chess.com-Profil eingeben und Vorschläge aus den eigenen Partien bekommen.
+Which chess opening suits you? Enter a Chess.com or Lichess profile and get suggestions based on your own games.
+Welche Schacheröffnung passt zu dir? Chess.com- oder Lichess-Profil eingeben und Vorschläge aus den eigenen Partien bekommen.
 
 **https://chessgateway.github.io/**
 

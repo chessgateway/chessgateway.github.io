@@ -13,17 +13,25 @@ const REPLY = { sic: ['c5'], fr: ['e6'], ck: ['c6'], sc: ['d5'], pi: ['d6', 'g6'
 let DATA, raw = null, run = 0, tab = 'w', S = null, sf = null;
 
 /* ---------- Daten laden ---------- */
-export function parseUser(s) {
-  s = s.trim(); const m = s.match(/chess\.com\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?(?:member|stats\/(?:live|daily)\/[^/]+|games\/archive|players)\/([\w-]+)/i);
-  const u = m ? m[1] : s.replace(/^@/, ''); return /^[\w-]{2,30}$/.test(u) ? u.toLowerCase() : null;
+/* "name" = gewählte Seite, "lichess:name" = Lichess; Profil-Links legen die Seite selbst fest. */
+export function parseUser(s, site = 'chesscom') {
+  s = s.trim(); const l = s.match(/^lichess:([\w-]{2,30})$/i) || s.match(/lichess\.org\/@\/([\w-]{2,30})/i); if (l) return { site: 'lichess', user: l[1].toLowerCase() };
+  const m = s.match(/chess\.com\/(?:[a-z]{2}(?:-[A-Z]{2})?\/)?(?:member|stats\/(?:live|daily)\/[^/]+|games\/archive|players)\/([\w-]+)/i);
+  const u = m ? m[1] : s.replace(/^@/, ''); return /^[\w-]{2,30}$/.test(u) ? { site: m ? 'chesscom' : site, user: u.toLowerCase() } : null;
 }
+const siteName = s => s === 'lichess' ? 'Lichess' : 'Chess.com';
+const E = {
+  down: s => L(`${s} ist gerade nicht erreichbar. Bitte später noch einmal versuchen.`, `${s} cannot be reached right now. Please try again later.`),
+  none: s => L(`Dieses Profil gibt es auf ${s} nicht. Stimmt der Name?`, `There is no such profile on ${s}. Is the name right?`),
+  busy: s => L(`${s} nimmt gerade keine Anfragen an. Bitte in einer Minute noch einmal versuchen.`, `${s} is not accepting requests right now. Please try again in a minute.`)
+};
 const fail = m => Object.assign(new Error(m), { user: true });
 async function get(u) {
   for (let i = 0; ; i++) {
-    let r; try { r = await fetch(u, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); } catch { if (i < 2) { await new Promise(f => setTimeout(f, 1200)); continue; } throw fail(L('Chess.com ist gerade nicht erreichbar. Bitte später noch einmal versuchen.', 'Chess.com cannot be reached right now. Please try again later.')); }
+    let r; try { r = await fetch(u, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000) }); } catch { if (i < 2) { await new Promise(f => setTimeout(f, 1200)); continue; } throw fail(E.down('Chess.com')); }
     if (r.ok) return r.json();
-    if (r.status === 404 || r.status === 410) throw fail(L('Dieses Profil gibt es auf Chess.com nicht. Stimmt der Name?', 'There is no such profile on Chess.com. Is the name right?'));
-    if (i >= 2) throw fail(L('Chess.com nimmt gerade keine Anfragen an. Bitte in einer Minute noch einmal versuchen.', 'Chess.com is not accepting requests right now. Please try again in a minute.'));
+    if (r.status === 404 || r.status === 410) throw fail(E.none('Chess.com'));
+    if (i >= 2) throw fail(E.busy('Chess.com'));
     await new Promise(f => setTimeout(f, 2500));
   }
 }
@@ -41,6 +49,32 @@ async function load(user, my) {
     if (out.length > 4000) break;
   }
   return out;
+}
+/* Lichess liefert eine Partie pro Zeile (ohne Anmeldung etwa 25 pro Sekunde); hier in die Form von Chess.com gebracht. */
+const LMAX = 1000;
+export function fromLichess(g) {
+  if (g.variant !== 'standard' || !g.moves || ['created', 'started', 'aborted', 'noStart', 'unknownFinish'].includes(g.status)) return null;
+  const c = g.clock, d = g.daysPerTurn, est = c && c.initial + 40 * c.increment; if (!c && !d) return null;
+  const P = k => { const p = g.players[k]; return { username: p.user?.name || '?', rating: p.rating, result: g.winner === k ? 'win' : g.winner ? 'lose' : 'agreed' }; };
+  const white = P('white'), black = P('black'); if (!white.rating || !black.rating) return null;
+  return { white, black, moves: g.moves.split(' '), url: 'https://lichess.org/' + g.id, end_time: Math.floor(g.lastMoveAt / 1000), time_class: d ? 'daily' : est < 180 ? 'bullet' : est < 600 ? 'blitz' : 'rapid', time_control: d ? '1/' + d * 86400 : c.initial + (c.increment ? '+' + c.increment : '') };
+}
+async function loadLichess(user, my) {
+  const ctl = new AbortController(), out = []; let n = 0, buf = '', timer;
+  const wait = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 30000); };
+  const add = l => { if (!l.trim()) return; n++; const g = fromLichess(JSON.parse(l)); if (g) out.push(g); };
+  try {
+    wait(); say(L('Partien werden von Lichess geladen', 'Loading games from Lichess'), 0);
+    const r = await fetch(`https://lichess.org/api/games/user/${user}?max=${LMAX}&rated=true&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence`, { headers: { Accept: 'application/x-ndjson' }, referrerPolicy: 'no-referrer', signal: ctl.signal });
+    if (r.status === 404) throw fail(E.none('Lichess')); if (!r.ok) throw fail(E.busy('Lichess'));
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    for (;;) {
+      const { done, value } = await rd.read(); if (my !== run) { ctl.abort(); return null; } if (done) break;
+      wait(); buf += dec.decode(value, { stream: true }); const ls = buf.split('\n'); buf = ls.pop(); ls.forEach(add);
+      say(L(`Partien werden von Lichess geladen (${nf(n)}, höchstens ${nf(LMAX)})`, `Loading games from Lichess (${nf(n)}, at most ${nf(LMAX)})`), n / LMAX * .6);
+    }
+    add(buf); return out;
+  } catch (e) { if (my !== run) return null; throw e.user ? e : fail(E.down('Lichess')); } finally { clearTimeout(timer); }
 }
 /* Zugfolgen teilen sich einen Baum, damit jede Stellung nur einmal berechnet wird. */
 const tree = { f: new Chess().fen(), k: {} };
@@ -65,10 +99,10 @@ async function prepare(games, user, my) {
   for (let i = 0; i < games.length; i++) {
     if (i % 60 === 0) { say(L('Eröffnungen werden erkannt', 'Recognising openings'), .6 + .4 * i / games.length); await new Promise(f => setTimeout(f)); if (my !== run) return null; }
     const g = games[i], w = g.white.username.toLowerCase() === user, me = w ? g.white : g.black, op = w ? g.black : g.white;
-    const mv = movesOf(g.pgn); if (mv.length < 6) continue;
+    const mv = g.moves || movesOf(g.pgn); if (mv.length < 6) continue;
     const path = walk(mv); let name = ''; for (const p of path) if (p.n && !(name && mv[0] !== 'Nf3' && /^Zukertort/.test(p.n))) name = p.n; // 1.e4 d5 2.Nf3 bleibt Skandinavisch
     const side = w ? (mv[0] === 'e4' && mv[1] !== 'e5' ? 'wx' : 'w') : mv[0] === 'e4' ? 'b4' : mv[0] === 'd4' ? 'bd' : 'bo';
-    res.push({ w, side, mv, path, name, grp: groupOf(name, mv), url: /^https:\/\/www\.chess\.com\//.test(g.url) ? g.url : null, t: g.end_time, tc: g.time_class, ctl: g.time_control, me: me.rating, op: op.username, opr: op.rating, s: me.result === 'win' ? 1 : DRAW.includes(me.result) ? .5 : 0, x: 1 / (1 + 10 ** ((op.rating - me.rating) / 400)), ids: DATA.cat.filter(o => o.side[0] === (w ? 'w' : 'b') && (w ? true : o.side === side) && o.rx.test(name) && fits(o, mv)).map(o => o.id) });
+    res.push({ w, side, mv, path, name, grp: groupOf(name, mv), url: /^https:\/\/(www\.chess\.com|lichess\.org)\//.test(g.url) ? g.url : null, t: g.end_time, tc: g.time_class, ctl: g.time_control, me: me.rating, op: op.username, opr: op.rating, s: me.result === 'win' ? 1 : DRAW.includes(me.result) ? .5 : 0, x: 1 / (1 + 10 ** ((op.rating - me.rating) / 400)), ids: DATA.cat.filter(o => o.side[0] === (w ? 'w' : 'b') && (w ? true : o.side === side) && o.rx.test(name) && fits(o, mv)).map(o => o.id) });
   }
   return res;
 }
@@ -365,8 +399,8 @@ function remark() {
 function renderWeak() {
   $('#weak').hidden = !S.weak.length; $('#weakl').replaceChildren(...S.weak.map(r => opRow(r, false, r.a[0].w ? '♔' : '♚')));
 }
-function render(user) {
-  const n = S.G.length, p = $('#sum'); p.replaceChildren(el('h2', '', user), el('p', '', L(`${nf(n)} gewertete Partien, Wertung etwa ${S.rating} (${S.main === 'daily' ? 'Fernschach' : S.main[0].toUpperCase() + S.main.slice(1)}), ${pct(sum(S.G, g => g.s) / n)} der Punkte.`, `${nf(n)} rated games, rating about ${S.rating} (${S.main}), ${pct(sum(S.G, g => g.s) / n)} of the points.`)));
+function render(user, site) {
+  const n = S.G.length, p = $('#sum'); p.replaceChildren(el('h2', '', user, el('small', 'mut', ' · ' + siteName(site))), el('p', '', L(`${nf(n)} gewertete Partien, Wertung etwa ${S.rating} (${S.main === 'daily' ? 'Fernschach' : S.main[0].toUpperCase() + S.main.slice(1)}), ${pct(sum(S.G, g => g.s) / n)} der Punkte.`, `${nf(n)} rated games, rating about ${S.rating} (${S.main}), ${pct(sum(S.G, g => g.s) / n)} of the points.`)));
   const [h, l] = S.sharp; if (h != null && l != null) { const d = h - l, q = nf(Math.abs(100 * d)); p.append(el('p', '', Math.abs(d) < .03 ? L('Scharfe und ruhige Eröffnungen liegen dir etwa gleich gut.', 'Sharp and calm openings suit you about equally.') : d > 0 ? L(`In scharfen Eröffnungen holst du mehr als in ruhigen (${q} Prozentpunkte Unterschied).`, `You score better in sharp openings than in calm ones (${q} points difference).`) : L(`In ruhigen Eröffnungen holst du mehr als in scharfen (${q} Prozentpunkte Unterschied).`, `You score better in calm openings than in sharp ones (${q} points difference).`))); }
   if (n < 50) p.append(el('p', 'note', L('Das sind wenige Partien. Nimm die Ergebnisse als grobe Richtung.', 'That is not many games. Treat the results as a rough guide.')));
   renderWeak();
@@ -425,15 +459,15 @@ function show() {
   const my = ++run; sf?.stop(); $('#go').disabled = false; const tc = [...document.querySelectorAll('#tc input:checked')].map(i => i.value), ex = $('#ex').value, G = raw.G.filter(g => ex ? g.ctl === ex : tc.includes(g.tc)); document.querySelectorAll('#tc input').forEach(i => i.disabled = !!ex);
   $('#filt').hidden = false; $('#est').textContent = '';
   if (G.length < 10) { $('#res').hidden = true; idle(); say(L(`Zu wenige gewertete Partien mit dieser Auswahl: ${G.length}, nötig sind mindestens 10. Wähle oben eine andere Bedenkzeit.`, `Too few rated games match: ${G.length}, at least 10 are needed. Choose another time control above.`)); return; }
-  say(''); S = analyse(G); render(raw.user); deep(my);
+  say(''); S = analyse(G); render(raw.user, raw.site); deep(my);
 }
-async function start(user) {
+async function start({ site, user }) {
   const my = ++run; sf?.stop(); $('#res').hidden = true; $('#filt').hidden = true; $('#go').disabled = true; idle();
   try {
     say(L('Profil wird gesucht', 'Looking up profile'), 0);
     if (!DATA) { const r = await fetch(ROOT + 'data.json'); if (!r.ok) throw new Error('data'); DATA = await r.json(); DATA.cat.forEach(o => o.rx = new RegExp(o.re)); }
-    const g = await load(user, my); if (!g) return; const G = await prepare(g, user, my); if (!G) return;
-    raw = { user, G }; fillTimes(G); history.replaceState(null, '', '#' + user); document.querySelectorAll('a.lang').forEach(a => a.hash = user); show();
+    const g = await (site === 'lichess' ? loadLichess : load)(user, my); if (!g) return; const G = await prepare(g, user, my); if (!G) return;
+    const h = (site === 'lichess' ? 'lichess:' : '') + user; raw = { user, site, G }; fillTimes(G); history.replaceState(null, '', '#' + h); document.querySelectorAll('a.lang').forEach(a => a.hash = h); show();
   } catch (e) { if (!e.user) console.error(e); if (my === run) say(e.user ? e.message : L('Da ist etwas schiefgelaufen. Bitte die Seite neu laden.', 'Something went wrong. Please reload the page.')); }
   finally { if (my === run || !$('#res').hidden) $('#go').disabled = false; }
 }
@@ -442,7 +476,8 @@ idle();
 TABS.forEach(([t, n]) => { const b = el('button', '', n); b.dataset.t = t; b.setAttribute('role', 'tab'); b.onclick = () => { tab = t; renderTab(); }; $('#tabs').append(b); });
 $('#tabs').onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!d) return; const i = TABS.findIndex(x => x[0] === tab); tab = TABS[(i + d + 4) % 4][0]; renderTab(); $(`#tabs [data-t=${tab}]`).focus(); };
 $('#tc').onchange = $('#ex').onchange = () => raw && show();
-$('#f').onsubmit = e => { e.preventDefault(); const u = parseUser($('#u').value); u ? start(u) : say(L('Bitte einen Chess.com-Spielernamen (ohne Leerzeichen) oder Profil-Link eingeben.', 'Please enter a Chess.com username or profile link.')); };
+$('#f').onsubmit = e => { e.preventDefault(); const u = parseUser($('#u').value, $('#site input:checked').value); u ? (setSite(u.site), start(u)) : say(L('Bitte einen Spielernamen (ohne Leerzeichen) oder Profil-Link eingeben.', 'Please enter a username or profile link.')); };
+function setSite(s) { $(`#site [value=${s}]`).checked = true; }
 /* Name in der Adresszeile (#name), auch wenn die Seite schon offen ist */
-function fromHash() { let t = ''; try { t = decodeURIComponent(location.hash.slice(1)); } catch { } const h = parseUser(t || ' '); if (h) { $('#u').value = h; start(h); } }
+function fromHash() { let t = ''; try { t = decodeURIComponent(location.hash.slice(1)); } catch { } const h = parseUser(t || ' '); if (h) { $('#u').value = h.user; setSite(h.site); start(h); } }
 window.addEventListener('hashchange', fromHash); fromHash();
